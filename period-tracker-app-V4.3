@@ -1,0 +1,688 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>薛靖諭的粉紅秘書 (v4.3 - 客製化與排版)</title>
+    <!-- 載入 Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- 載入 Inter 字體 -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@100..900&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f7fafc; /* light gray */
+        }
+        .pink-bg { background-color: #ec4899; }
+        .pink-text { color: #ec4899; }
+        .pink-border { border-color: #ec4899; }
+        /* 週期階段顏色 */
+        .stage-period { background-color: #fca5a5; } /* Red - 經期 */
+        .stage-ovulation { background-color: #fcd34d; } /* Yellow - 排卵期 */
+        .stage-follicular { background-color: #a7f3d0; } /* Green - 濾泡期 */
+        .stage-luteal { background-color: #93c5fd; } /* Blue - 黃體期 */
+        .stage-delay { background-color: #f87171; } /* Deep Red - 延遲 */
+        .stage-unknown { background-color: #d1d5db; } /* Gray - 未知 */
+        .card-shadow { box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -2px rgba(0, 0, 0, 0.1); }
+        .collapsible-content {
+            transition: all 0.3s ease-out;
+            max-height: 0;
+            overflow: hidden;
+        }
+        .collapsible-content.expanded {
+            max-height: 1000px; /* 足夠大的高度以展開內容 */
+            padding-top: 1rem;
+        }
+    </style>
+</head>
+<body class="p-4 md:p-8">
+
+    <div id="app" class="max-w-xl mx-auto bg-white p-6 md:p-8 rounded-xl card-shadow">
+        <h1 class="text-3xl font-extrabold mb-4 pink-text">💖 薛靖諭的粉紅秘書</h1>
+        <p class="text-sm text-gray-500 mb-6">版本：v4.3 (客製化與排版)</p>
+
+        <!-- Loading Indicator -->
+        <div id="loading-indicator" class="text-center p-6 bg-yellow-100 text-yellow-800 rounded-lg">
+            <p class="font-bold">✨ 秘書正在連線資料庫，請稍候...</p>
+        </div>
+
+        <!-- Authentication Error -->
+        <div id="auth-error" class="hidden text-center p-6 bg-red-100 text-red-800 rounded-lg border-l-4 border-red-500">
+            <p class="font-bold">❌ 認證失敗：無法連線至資料庫。請檢查環境變數。</p>
+        </div>
+
+        <!-- Main Content (Hidden until data is loaded) -->
+        <div id="main-content" class="hidden">
+            
+            <!-- 1. 新增經期紀錄 (隱藏式設計) -->
+            <div id="input-section" class="mb-8 border rounded-lg bg-gray-50">
+                <button onclick="window.toggleSection('input-content', 'input-icon')" class="w-full text-left p-4 rounded-t-lg hover:bg-gray-100 transition duration-150 flex justify-between items-center">
+                    <h2 class="text-xl font-bold pink-text">🗓️ 新增經期紀錄</h2>
+                    <span id="input-icon" class="text-2xl transform rotate-0 transition duration-300">▼</span>
+                </button>
+                <div id="input-content" class="collapsible-content">
+                    <div class="p-4 border-t border-gray-200">
+                        <div class="grid grid-cols-2 gap-4">
+                            <div>
+                                <label for="new-start-date" class="block text-sm font-medium text-gray-700">開始日期 (LMP)</label>
+                                <input type="date" id="new-start-date" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-pink-500 focus:ring-pink-500">
+                            </div>
+                            <div>
+                                <label for="new-end-date" class="block text-sm font-medium text-gray-700">結束日期</label>
+                                <input type="date" id="new-end-date" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-pink-500 focus:ring-pink-500">
+                            </div>
+                        </div>
+                        <div id="input-message" class="mt-2 text-sm"></div>
+                        <button onclick="window.savePeriod()" class="mt-4 w-full bg-pink-500 hover:bg-pink-600 text-white font-bold py-2 px-4 rounded-lg transition duration-150">💾 儲存此紀錄</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 2. 今日狀態 -->
+            <div class="mb-8 p-4 rounded-xl shadow-lg border-l-4 border-pink-500 bg-pink-50/50">
+                <h2 class="text-2xl font-extrabold mb-4 pink-text">--- 今日狀態 ---</h2>
+                <div id="today-status">
+                    <p class="text-center text-gray-500">資料載入中...</p>
+                </div>
+            </div>
+
+            <!-- 3. 預測結果 -->
+            <div id="prediction-section" class="mb-8">
+                <h2 class="text-xl font-bold mb-3 pink-text">預計下次經期</h2>
+                <div id="next-prediction" class="p-3 bg-gray-100 rounded-lg">
+                    <p class="text-center text-gray-500">請先輸入紀錄</p>
+                </div>
+            </div>
+            
+             <!-- 4. 查詢特定日期 (新順序 & 新名稱) -->
+            <div id="query-section" class="mb-8 border p-4 rounded-lg bg-indigo-50/50">
+                <h2 class="text-xl font-bold mb-3 flex items-center pink-text">🔍 妳想查哪一天呢</h2>
+                <label for="query-date-input" class="block text-sm font-medium text-gray-700">選擇您想查詢的日期</label>
+                <input type="date" id="query-date-input" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-pink-500 focus:ring-pink-500" onchange="window.renderQueryStatus()">
+                <div id="query-status" class="mt-4 p-3 bg-white rounded-lg border">
+                    <p class="text-center text-gray-500">請選擇日期進行查詢</p>
+                </div>
+            </div>
+
+            <!-- 5. 錄影中請微笑 (新名稱) -->
+            <div class="mb-8">
+                <h2 class="text-xl font-bold mb-3 pink-text">📷 錄影中請微笑</h2>
+                <div id="fun-content" class="p-3 bg-teal-100 text-teal-800 rounded-lg font-medium">
+                    <p>正在準備笑話...</p>
+                </div>
+            </div>
+            
+            <!-- 6. 歷史紀錄與管理 (隱藏式設計) -->
+            <div id="history-section" class="mb-8 border rounded-lg">
+                <button onclick="window.toggleSection('history-content', 'history-icon')" class="w-full text-left p-4 rounded-t-lg hover:bg-gray-100 transition duration-150 flex justify-between items-center">
+                    <h2 class="text-xl font-bold pink-text">📜 歷史紀錄與管理</h2>
+                    <span id="history-icon" class="text-2xl transform rotate-0 transition duration-300">▼</span>
+                </button>
+                <div id="history-content" class="collapsible-content">
+                    <div class="p-4 border-t border-gray-200">
+                        <div id="stats-summary" class="text-sm text-gray-600 mb-4 p-2 bg-yellow-50 rounded-lg">
+                            <p>💡 系統計算的平均週期：-- 天 | 平均經期長度：-- 天</p>
+                        </div>
+                        <div id="periods-list" class="space-y-2">
+                            <p class="text-center text-gray-500">尚無歷史紀錄。</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+
+        <p class="text-xs text-gray-400 mt-6 text-center">App ID: <span id="app-id-display"></span> | User ID: <span id="user-id-display"></span></p>
+
+    </div>
+
+    <!-- Firebase SDKs 和主應用程式邏輯 -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, setDoc, onSnapshot, updateDoc, arrayRemove, arrayUnion, setLogLevel } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+        
+        // --- 全域變數設定 ---
+        const today = new Date();
+        const TODAY_ISO = today.toISOString().split('T')[0];
+        
+        // 環境變數檢查與設定
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+        const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : null;
+        const initialAuthToken = typeof __initial_auth_token !== 'undefined' ? __initial_auth_token : null;
+
+        let db, auth, userId = null;
+        let userPeriods = [];
+        let avgCycle = 28;
+        let avgPeriodLength = 5;
+
+        // 初始化 UI 元素
+        document.getElementById('app-id-display').textContent = appId;
+        document.getElementById('new-start-date').value = TODAY_ISO;
+        document.getElementById('new-start-date').max = TODAY_ISO;
+        document.getElementById('new-end-date').value = TODAY_ISO;
+        document.getElementById('new-end-date').max = TODAY_ISO;
+        document.getElementById('query-date-input').value = TODAY_ISO;
+        document.getElementById('query-date-input').max = TODAY_ISO;
+        
+        // 將核心函式附加到 window，使其在 module 外部可被 DOM 事件呼叫
+        window.savePeriod = savePeriod;
+        window.deletePeriod = deletePeriod;
+        window.renderQueryStatus = renderQueryStatus;
+        window.toggleSection = toggleSection;
+        
+        // --- UI 控制函式 ---
+        function toggleSection(contentId, iconId) {
+            const content = document.getElementById(contentId);
+            const icon = document.getElementById(iconId);
+
+            if (content.classList.contains('expanded')) {
+                content.classList.remove('expanded');
+                icon.classList.remove('rotate-180');
+            } else {
+                content.classList.add('expanded');
+                icon.classList.add('rotate-180');
+            }
+        }
+
+
+        // --- Firebase 核心連線與認證 ---
+
+        async function initFirebase() {
+            if (!firebaseConfig) {
+                console.error("Firebase config is missing.");
+                document.getElementById('loading-indicator').classList.add('hidden');
+                document.getElementById('auth-error').classList.remove('hidden');
+                return;
+            }
+
+            try {
+                const app = initializeApp(firebaseConfig);
+                db = getFirestore(app);
+                auth = getAuth(app);
+                
+                setLogLevel('error');
+
+                if (initialAuthToken) {
+                    await signInWithCustomToken(auth, initialAuthToken);
+                } else {
+                    await signInAnonymously(auth);
+                }
+
+                onAuthStateChanged(auth, (user) => {
+                    if (user) {
+                        userId = user.uid;
+                        document.getElementById('user-id-display').textContent = userId;
+                        document.getElementById('loading-indicator').classList.add('hidden');
+                        document.getElementById('main-content').classList.remove('hidden');
+                        listenForDataChanges();
+                    } else {
+                        console.error("User sign-in failed.");
+                        document.getElementById('loading-indicator').classList.add('hidden');
+                        document.getElementById('auth-error').classList.remove('hidden');
+                    }
+                });
+
+            } catch (error) {
+                console.error("Firebase Initialization or Auth Error:", error);
+                document.getElementById('loading-indicator').classList.add('hidden');
+                document.getElementById('auth-error').classList.remove('hidden');
+            }
+        }
+
+        // --- Firestore 資料操作 ---
+
+        function getPeriodDocRef() {
+            if (!db || !userId) return null;
+            return doc(db, 'artifacts', appId, 'users', userId, 'periods', 'data');
+        }
+
+        function listenForDataChanges() {
+            const docRef = getPeriodDocRef();
+            if (!docRef) return;
+
+            onSnapshot(docRef, (docSnap) => {
+                let tempPeriods = [];
+                if (docSnap.exists()) {
+                    const data = docSnap.data();
+                    tempPeriods = (data.periods || []).map(p => ({
+                        start: new Date(p.start),
+                        end: new Date(p.end),
+                        startStr: p.start,
+                        endStr: p.end
+                    }));
+                } else {
+                    tempPeriods = [];
+                }
+                userPeriods = tempPeriods;
+                renderAllUI();
+            }, (error) => {
+                console.error("Firestore listen failed:", error);
+                document.getElementById('input-message').innerHTML = '<p class="text-red-500">❌ 資料庫連線錯誤或權限不足。</p>';
+            });
+        }
+
+        async function savePeriod() {
+            const startDateStr = document.getElementById('new-start-date').value;
+            const endDateStr = document.getElementById('new-end-date').value;
+            const inputMessage = document.getElementById('input-message');
+            inputMessage.innerHTML = '';
+
+            if (!startDateStr || !endDateStr) {
+                inputMessage.innerHTML = '<p class="text-red-500">❌ 開始日和結束日皆為必填。</p>';
+                return;
+            }
+
+            const startDate = new Date(startDateStr);
+            const endDate = new Date(endDateStr);
+
+            if (startDate > endDate) {
+                inputMessage.innerHTML = '<p class="text-red-500">❌ 錯誤：結束日期不能早於開始日期。</p>';
+                return;
+            }
+
+            const newRecord = { 
+                start: startDateStr, 
+                end: endDateStr 
+            };
+
+            if (userPeriods.some(p => p.startStr === startDateStr)) {
+                inputMessage.innerHTML = '<p class="text-yellow-500">⚠️ 此開始日紀錄已存在，請勿重複新增。</p>';
+                return;
+            }
+            
+            const docRef = getPeriodDocRef();
+            if (!docRef) {
+                inputMessage.innerHTML = '<p class="text-red-500">❌ 資料庫未連線，無法儲存。</p>';
+                return;
+            }
+
+            try {
+                await setDoc(docRef, { 
+                    periods: arrayUnion(newRecord) 
+                }, { merge: true });
+
+                inputMessage.innerHTML = '<p class="text-green-500">✅ 紀錄已成功儲存！</p>';
+                document.getElementById('new-start-date').value = TODAY_ISO;
+                document.getElementById('new-end-date').value = TODAY_ISO;
+
+            } catch (e) {
+                console.error("Error adding document: ", e);
+                inputMessage.innerHTML = '<p class="text-red-500">❌ 儲存失敗，請重試。</p>';
+            }
+        }
+
+        async function deletePeriod(startDateStr) {
+            const docRef = getPeriodDocRef();
+            if (!docRef) return;
+            
+            const recordToDelete = userPeriods.find(p => p.startStr === startDateStr);
+            if (!recordToDelete) return;
+
+            const recordToDeleteString = {
+                start: recordToDelete.startStr,
+                end: recordToDelete.endStr
+            };
+
+            try {
+                await updateDoc(docRef, {
+                    periods: arrayRemove(recordToDeleteString)
+                });
+            } catch (e) {
+                console.error("Error deleting document: ", e);
+            }
+        }
+
+        // --- 日期與計算工具 ---
+
+        function getChineseWeekday(d) {
+            const weekdays = ["日", "一", "二", "三", "四", "五", "六"];
+            return "週" + weekdays[d.getDay()];
+        }
+
+        function dateDiffInDays(a, b) {
+            const _MS_PER_DAY = 1000 * 60 * 60 * 24;
+            const utc1 = Date.UTC(a.getFullYear(), a.getMonth(), a.getDate());
+            const utc2 = Date.UTC(b.getFullYear(), b.getMonth(), b.getDate());
+            return Math.floor((utc1 - utc2) / _MS_PER_DAY);
+        }
+
+        function addDays(d, days) {
+            const newDate = new Date(d);
+            newDate.setDate(d.getDate() + days);
+            return newDate;
+        }
+
+        function getContextualTip(stage) {
+            const tips = {
+                "月經期": "建議多休息、保暖，多喝溫水，避免過度勞累及生冷食物，讓身體好好休息。",
+                "排卵期": "排卵期可能伴隨輕微腹痛或分泌物增多。這是受孕率最高的時期，若有備孕/避孕需求請特別留意。",
+                "濾泡期": "身體狀態逐漸恢復，精力充沛。這是安排運動、挑戰新目標的最佳時期，多補充蛋白質。",
+                "黃體期": "這是經前症候群 (PMS) 好發期。保持心情愉悅，減少咖啡因攝取，注意情緒波動，準備迎接下次經期。",
+                "週期可能延遲": "週期已超過平均天數。請確認是否有新紀錄未輸入，或考慮尋求專業醫療建議。",
+            };
+            return tips[stage] || "請保持良好生活習慣，並確保輸入最新紀錄以獲得最準確的推算。";
+        }
+
+
+        // --- 核心計算邏輯 ---
+
+        function calculatePredictions(periods, avgCycle, targetDate) {
+            let result = {
+                lastPeriodDate: null,
+                nextPeriodStart: null,
+                avgCycle: avgCycle,
+                avgPeriodLength: avgPeriodLength,
+                currentStage: "無紀錄",
+                stageDetail: "請新增一筆紀錄後開始推算。",
+                daysSinceStart: 0,
+                lastPeriodEndDate: null,
+                daysToNextPeriod: null
+            };
+
+            if (!periods || periods.length === 0) return result;
+
+            const sortedPeriods = [...periods].sort((a, b) => b.start.getTime() - a.start.getTime());
+            const lastPeriodRecord = sortedPeriods[0];
+            const lastPeriodDate = lastPeriodRecord.start;
+            const lastPeriodEndDate = lastPeriodRecord.end;
+            result.lastPeriodDate = lastPeriodDate;
+            result.lastPeriodEndDate = lastPeriodEndDate;
+
+            const startDates = sortedPeriods.map(r => r.start);
+            let calculatedAvgCycle = 28;
+            if (startDates.length > 1) {
+                let totalCycleLength = 0;
+                for (let i = 0; i < startDates.length - 1; i++) {
+                    totalCycleLength += dateDiffInDays(startDates[i], startDates[i + 1]);
+                }
+                calculatedAvgCycle = Math.round(totalCycleLength / (startDates.length - 1));
+            }
+
+            let totalPeriodLength = sortedPeriods.reduce((sum, r) => sum + dateDiffInDays(r.end, r.start) + 1, 0);
+            let calculatedAvgPeriodLength = Math.round(totalPeriodLength / sortedPeriods.length);
+            
+            result.avgCycle = calculatedAvgCycle;
+            result.avgPeriodLength = calculatedAvgPeriodLength;
+            
+            const projectedMensesDuration = calculatedAvgPeriodLength;
+            const daysSinceLastPeriod = dateDiffInDays(targetDate, lastPeriodDate);
+            
+            result.daysSinceStart = daysSinceLastPeriod + 1;
+            
+            let currentStage = "";
+            let stageDetail = "";
+
+            if (dateDiffInDays(lastPeriodDate, targetDate) > 0) {
+                // 歷史查詢 - 查詢日早於最新經期
+                currentStage = "🕒 歷史查詢";
+                stageDetail = `查詢日 (${targetDate.toISOString().split('T')[0]}) 早於最近的經期紀錄。`;
+            } else if (dateDiffInDays(targetDate, lastPeriodDate) >= 0 && dateDiffInDays(targetDate, lastPeriodEndDate) <= 0) {
+                // 落在已記錄的經期內
+                currentStage = `🔴 月經期`;
+                stageDetail = `目標日屬於上次**已紀錄**的經期期間 (${lastPeriodDate.toISOString().split('T')[0]} - ${lastPeriodEndDate.toISOString().split('T')[0]})。`;
+            } else {
+                // 預測未來的週期
+                const cyclesPassed = Math.floor(daysSinceLastPeriod / calculatedAvgCycle);
+                const projectedCycleStart = addDays(lastPeriodDate, cyclesPassed * calculatedAvgCycle);
+                const dayInProjectedCycle = dateDiffInDays(targetDate, projectedCycleStart) + 1;
+
+                const projectedNextPeriodStart = addDays(projectedCycleStart, calculatedAvgCycle);
+                const projectedMensesEnd = addDays(projectedCycleStart, projectedMensesDuration - 1);
+                const projectedOvulationDate = addDays(projectedNextPeriodStart, -14);
+                const projectedFertileStart = addDays(projectedOvulationDate, -5);
+                const projectedFertileEnd = addDays(projectedOvulationDate, 1);
+
+                result.nextPeriodStart = projectedNextPeriodStart;
+                result.daysToNextPeriod = dateDiffInDays(projectedNextPeriodStart, targetDate);
+
+                if (dateDiffInDays(targetDate, projectedCycleStart) >= 0 && dateDiffInDays(targetDate, projectedMensesEnd) <= 0) {
+                    currentStage = `🔴 月經期`;
+                    stageDetail = `查詢日落在預計經期期間 (週期第 ${dayInProjectedCycle} 天)。`;
+                } else if (dateDiffInDays(targetDate, projectedNextPeriodStart) > 0) {
+                    currentStage = `⚠️ 週期可能延遲`;
+                    stageDetail = `預計經期已過 (週期第 ${dayInProjectedCycle} 天)，建議留意身體狀況。`;
+                    result.daysToNextPeriod = 0;
+                } else if (dateDiffInDays(targetDate, projectedFertileEnd) > 0) {
+                    currentStage = `🔵 黃體期`;
+                    const daysToNextPeriodLuteal = result.daysToNextPeriod;
+                    stageDetail = `妳正在預計週期日 **${dayInProjectedCycle}**，正值黃體期，離下次經期還有約 ${daysToNextPeriodLuteal} 天。`;
+                } else if (dateDiffInDays(targetDate, projectedFertileStart) >= 0 && dateDiffInDays(targetDate, projectedFertileEnd) <= 0) {
+                    currentStage = `🟡 排卵期`;
+                    const daysToOvulation = dateDiffInDays(projectedOvulationDate, targetDate);
+                    const ovulationStatus = daysToOvulation === 0 ? "預計排卵日" : `離預計排卵日還有 ${daysToOvulation} 天`;
+                    stageDetail = `妳正在預計週期日 **${dayInProjectedCycle}**，正值排卵期/受孕期 (**${ovulationStatus}**)，請留意身體訊號。`;
+                } else if (dateDiffInDays(targetDate, projectedFertileStart) < 0) {
+                    currentStage = `🟢 濾泡期`;
+                    const daysToFertile = dateDiffInDays(projectedFertileStart, targetDate);
+                    stageDetail = `妳正在預計週期日 **${dayInProjectedCycle}**，正值濾泡期，離受孕期還有約 ${daysToFertile} 天。`;
+                }
+            }
+
+            result.currentStage = currentStage;
+            result.stageDetail = stageDetail;
+            return result;
+        }
+
+        // --- 渲染函式 ---
+
+        function renderAllUI() {
+            // 更新平均週期和經期長度
+            if (userPeriods.length > 1) {
+                const sortedPeriods = [...userPeriods].sort((a, b) => b.start.getTime() - a.start.getTime());
+                let totalCycleLength = 0;
+                for (let i = 0; i < sortedPeriods.length - 1; i++) {
+                    totalCycleLength += dateDiffInDays(sortedPeriods[i].start, sortedPeriods[i + 1].start);
+                }
+                avgCycle = Math.round(totalCycleLength / (sortedPeriods.length - 1));
+            } else {
+                avgCycle = 28;
+            }
+
+            if (userPeriods.length > 0) {
+                let totalPeriodLength = userPeriods.reduce((sum, r) => sum + dateDiffInDays(r.end, r.start) + 1, 0);
+                avgPeriodLength = Math.round(totalPeriodLength / userPeriods.length);
+            } else {
+                avgPeriodLength = 5;
+            }
+
+            renderTodayStatus();
+            renderPrediction();
+            renderFunContent();
+            renderPeriodsList();
+            renderQueryStatus(); 
+        }
+
+        function renderTodayStatus() {
+            const data = calculatePredictions(userPeriods, avgCycle, today);
+            const statusDiv = document.getElementById('today-status');
+            const weekday = getChineseWeekday(today);
+            let content = '';
+
+            if (!data.lastPeriodDate) {
+                statusDiv.innerHTML = '<p class="text-center text-gray-500">尚無紀錄，請先新增一筆經期開始日。</p>';
+                return;
+            }
+
+            const cleanStage = data.currentStage.replace(/[\(\)🔴🟡🟢🔵⚠️🕒]/g, '').trim();
+            const stageClass = {
+                "月經期": "stage-period", 
+                "排卵期": "stage-ovulation", 
+                "濾泡期": "stage-follicular", 
+                "黃體期": "stage-luteal", 
+                "週期可能延遲": "stage-delay",
+                "歷史查詢": "stage-unknown",
+                "無紀錄": "stage-unknown"
+            }[cleanStage] || "stage-unknown";
+            
+            const daysToNext = data.daysToNextPeriod;
+            let daysToNextDisplay = '';
+
+            if (cleanStage.includes("月經期")) {
+                 daysToNextDisplay = '妳目前正值月經期中。';
+            } else if (cleanStage.includes("週期可能延遲")) {
+                 daysToNextDisplay = '經期可能遲到，請注意身體變化。';
+            } else if (daysToNext !== null && daysToNext === 0) {
+                 daysToNextDisplay = '今天就是預計經期日！';
+            } else if (daysToNext !== null && daysToNext > 0) {
+                 daysToNextDisplay = `距離下次經期還有 **${daysToNext}** 天`;
+            } else {
+                daysToNextDisplay = "等待下一次經期推算。";
+            }
+
+            let tipContent = getContextualTip(cleanStage);
+            
+            // 處理客製化提醒 (需求 6)
+            if (cleanStage === "月經期") {
+                tipContent += "<br><br><span class='text-red-700 font-extrabold'>🚨 特別提醒：扁曾俊瑋時請不要打臉！</span>";
+            }
+
+            content = `
+                <div class="mb-4">
+                    <h3 class="text-xl font-bold">${TODAY_ISO} (${weekday})</h3>
+                </div>
+                <div class="p-4 rounded-lg font-bold text-lg mb-4 text-gray-800 ${stageClass}">
+                    ${data.currentStage}
+                </div>
+                <div class="p-3 bg-green-100 text-green-800 rounded-lg font-medium mb-4 border-l-4 border-green-500">
+                    <p class="font-bold">💖 秘書提醒：</p>
+                    <p>${tipContent}</p>
+                </div>
+                <div class="text-lg font-extrabold text-gray-700">
+                    <p>⏳ ${daysToNextDisplay}</p>
+                </div>
+            `;
+            statusDiv.innerHTML = content;
+        }
+
+        function renderPrediction() {
+            const data = calculatePredictions(userPeriods, avgCycle, today);
+            const predictionDiv = document.getElementById('next-prediction');
+            
+            if (!data.nextPeriodStart) {
+                predictionDiv.innerHTML = '<p class="text-center text-gray-500">請先輸入紀錄</p>';
+                return;
+            }
+            
+            const displayNextMensesDate = data.nextPeriodStart;
+
+            predictionDiv.innerHTML = `
+                <p class="text-center text-xl font-extrabold text-pink-700">${displayNextMensesDate.toISOString().split('T')[0]}</p>
+            `;
+        }
+
+        function renderFunContent() {
+            const FUN_CONTENTS = [
+                "什麼動物最愛問為什麼？🤔 長頸鹿，因為牠的脖子伸得很長，好奇心也長！🦒",
+                "什麼東西越洗越髒？💧 肥皂。",
+                "為什麼圖書館的書架很高？📚 因為知識是無止境的！",
+                "什麼時候時鐘不會走？🕰️ 壞掉的時候。",
+                "你知道貓最喜歡喝什麼嗎？🍵 喵～茶。",
+                "誰最喜歡問問題？💡 老師，因為他每天都在出題！",
+                "什麼東西有頭沒有腦？🧠 火柴。",
+                "一個人從飛機上掉下來，為什麼沒事？☁️ 因為他掉在草地上，不是掉在地上。",
+            ];
+            const randomFunContent = FUN_CONTENTS[Math.floor(Math.random() * FUN_CONTENTS.length)];
+            document.getElementById('fun-content').innerHTML = `**${randomFunContent}**`;
+        }
+
+        function renderPeriodsList() {
+            const listDiv = document.getElementById('periods-list');
+            const statsDiv = document.getElementById('stats-summary');
+            listDiv.innerHTML = '';
+
+            if (userPeriods.length === 0) {
+                listDiv.innerHTML = '<p class="text-center text-gray-500">尚無歷史紀錄。</p>';
+                statsDiv.innerHTML = '<p>💡 系統計算的平均週期：-- 天 | 平均經期長度：-- 天</p>';
+                return;
+            }
+
+            statsDiv.innerHTML = `<p>💡 系統計算的平均週期：**${avgCycle}** 天 | 平均經期長度：**${avgPeriodLength}** 天 (基於您的紀錄)</p>`;
+
+            const sortedPeriods = [...userPeriods].sort((a, b) => b.start.getTime() - a.start.getTime());
+
+            sortedPeriods.forEach((record, index) => {
+                const startDateStr = record.startStr;
+                const endDateStr = record.endStr;
+                
+                const itemHtml = `
+                    <div class="flex justify-between items-center p-3 bg-white rounded-lg border border-gray-200">
+                        <span class="font-medium text-gray-800">${index + 1}. 開始日：${startDateStr} / 結束日：${endDateStr}</span>
+                        <button 
+                            onclick="window.deletePeriod('${startDateStr}')" 
+                            class="bg-red-500 hover:bg-red-600 text-white text-xs font-bold py-1 px-2 rounded-lg transition duration-150 shadow-md"
+                            title="刪除此筆紀錄"
+                        >
+                            🗑️ 刪除
+                        </button>
+                    </div>
+                `;
+                listDiv.insertAdjacentHTML('beforeend', itemHtml);
+            });
+        }
+
+        function renderQueryStatus() {
+            const queryDateInput = document.getElementById('query-date-input');
+            const queryDateStr = queryDateInput.value;
+            const queryDiv = document.getElementById('query-status');
+
+            if (!queryDateStr) {
+                 queryDiv.innerHTML = '<p class="text-center text-gray-500">請選擇日期進行查詢</p>';
+                return;
+            }
+
+            const queryDate = new Date(queryDateStr);
+            
+            if (userPeriods.length === 0) {
+                queryDiv.innerHTML = '<p class="text-center text-gray-500">請先輸入紀錄</p>';
+                return;
+            }
+            
+            const data = calculatePredictions(userPeriods, avgCycle, queryDate);
+            const weekday = getChineseWeekday(queryDate);
+            
+            const cleanStage = data.currentStage.replace(/[\(\)🔴🟡🟢🔵⚠️🕒]/g, '').trim();
+            const stageClass = {
+                "月經期": "stage-period", 
+                "排卵期": "stage-ovulation", 
+                "濾泡期": "stage-follicular", 
+                "黃體期": "stage-luteal", 
+                "週期可能延遲": "stage-delay",
+                "歷史查詢": "stage-unknown",
+                "無紀錄": "stage-unknown"
+            }[cleanStage] || "stage-unknown";
+
+
+            let resultHtml = `<h3 class="text-xl font-bold mb-3">${queryDateStr} (${weekday})</h3>`;
+
+            if (data.currentStage === "無紀錄") {
+                 resultHtml += `<p class="text-center text-gray-500">請先輸入紀錄</p>`;
+            } else {
+                 resultHtml += `
+                    <div class="p-3 rounded-lg font-bold text-lg mb-3 text-gray-800 ${stageClass}">
+                        ${data.currentStage}
+                    </div>
+                    <p class="text-gray-600 mb-3">${data.stageDetail}</p>
+                `;
+                
+                const daysToNext = data.daysToNextPeriod;
+                if (cleanStage.includes("月經期")) {
+                    resultHtml += `<p class="text-red-500 font-bold">🔴 查詢日落在經期期間。</p>`;
+                } else if (cleanStage.includes("週期可能延遲")) {
+                    resultHtml += `<p class="text-red-500 font-bold">⚠️ 經期已過，請注意。</p>`;
+                } else if (daysToNext !== null && daysToNext > 0) {
+                    resultHtml += `<p class="text-indigo-600 font-extrabold">⏳ 距離下次經期還有約 ${daysToNext} 天</p>`;
+                } else if (daysToNext !== null && daysToNext === 0) {
+                     resultHtml += `<p class="text-indigo-600 font-extrabold">⚠️ 預計經期日就是今天。</p>`;
+                }
+            }
+            queryDiv.innerHTML = resultHtml;
+        }
+
+        // --- 啟動應用程式 ---
+        window.addEventListener('load', initFirebase);
+
+    </script>
+</body>
+</html>
+st.caption("版本：v4.3 哈囉美女! | by chunwei")
